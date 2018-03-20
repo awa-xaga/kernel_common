@@ -650,6 +650,7 @@ struct gic_chip_data {
 	u32			nr_redist_regions;
 	u64			flags;
 	bool			has_rss;
+	unsigned int		irq_nr;
 	unsigned int		ppi_nr;
 	struct partition_desc	**ppi_descs;
 };
@@ -676,6 +677,8 @@ static inline bool gic_enable_sre(void)
 }
 #endif
 
+void gic_v3_dist_save(void);
+void gic_v3_dist_restore(void);
 void gic_resume(void);
 void gic_dist_init(void);
 void gic_cpu_init(void);
