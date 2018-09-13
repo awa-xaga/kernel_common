@@ -27,6 +27,14 @@
 #include "gadget.h"
 #include "io.h"
 
+static int (*usb_enumeration_notify)(int);
+
+void dwc3_register_enumeration_notifier(int (*notify)(int))
+{
+	usb_enumeration_notify = notify;
+}
+EXPORT_SYMBOL_GPL(dwc3_register_enumeration_notifier);
+
 static void __dwc3_ep0_do_control_status(struct dwc3 *dwc, struct dwc3_ep *dep);
 static void __dwc3_ep0_do_control_data(struct dwc3 *dwc,
 		struct dwc3_ep *dep, struct dwc3_request *req);
@@ -798,6 +806,8 @@ static int dwc3_ep0_std_request(struct dwc3 *dwc, struct usb_ctrlrequest *ctrl)
 		ret = dwc3_ep0_handle_feature(dwc, ctrl, 1);
 		break;
 	case USB_REQ_SET_ADDRESS:
+		if (usb_enumeration_notify)
+			usb_enumeration_notify(true);
 		ret = dwc3_ep0_set_address(dwc, ctrl);
 		break;
 	case USB_REQ_SET_CONFIGURATION:
