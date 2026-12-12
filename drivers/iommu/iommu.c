@@ -345,18 +345,27 @@ err_out:
 
 void iommu_release_device(struct device *dev)
 {
-	const struct iommu_ops *ops = dev->bus->iommu_ops;
-
+	mutex_lock(&iommu_probe_device_lock);
 	if (!dev->iommu)
-		return;
+		goto out_unlock;
 
-	iommu_device_unlink(dev->iommu->iommu_dev, dev);
+	/*
+	 * Firmware translation can allocate a fwspec before the device is
+	 * probed. Only a client that joined a group has driver state and a
+	 * module reference to release.
+	 */
+	if (dev->iommu_group) {
+		const struct iommu_ops *ops = dev->bus->iommu_ops;
 
-	ops->release_device(dev);
-
-	iommu_group_remove_device(dev);
-	module_put(ops->owner);
+		iommu_device_unlink(dev->iommu->iommu_dev, dev);
+		ops->release_device(dev);
+		iommu_group_remove_device(dev);
+		module_put(ops->owner);
+	}
 	dev_iommu_free(dev);
+
+out_unlock:
+	mutex_unlock(&iommu_probe_device_lock);
 }
 
 static int __init iommu_set_def_domain_type(char *str)
