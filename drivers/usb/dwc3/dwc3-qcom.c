@@ -487,6 +487,8 @@ static int dwc3_qcom_setup_irq(struct platform_device *pdev)
 
 	irq = dwc3_qcom_get_irq(pdev, "hs_phy_irq",
 				pdata ? pdata->hs_phy_irq_index : -1);
+	if (irq == -EPROBE_DEFER)
+		return irq;
 	if (irq > 0) {
 		/* Keep wakeup interrupts disabled until suspend */
 		irq_set_status_flags(irq, IRQ_NOAUTOEN);
@@ -503,6 +505,8 @@ static int dwc3_qcom_setup_irq(struct platform_device *pdev)
 
 	irq = dwc3_qcom_get_irq(pdev, "dp_hs_phy_irq",
 				pdata ? pdata->dp_hs_phy_irq_index : -1);
+	if (irq == -EPROBE_DEFER)
+		return irq;
 	if (irq > 0) {
 		irq_set_status_flags(irq, IRQ_NOAUTOEN);
 		ret = devm_request_threaded_irq(qcom->dev, irq, NULL,
@@ -518,6 +522,8 @@ static int dwc3_qcom_setup_irq(struct platform_device *pdev)
 
 	irq = dwc3_qcom_get_irq(pdev, "dm_hs_phy_irq",
 				pdata ? pdata->dm_hs_phy_irq_index : -1);
+	if (irq == -EPROBE_DEFER)
+		return irq;
 	if (irq > 0) {
 		irq_set_status_flags(irq, IRQ_NOAUTOEN);
 		ret = devm_request_threaded_irq(qcom->dev, irq, NULL,
@@ -533,6 +539,8 @@ static int dwc3_qcom_setup_irq(struct platform_device *pdev)
 
 	irq = dwc3_qcom_get_irq(pdev, "ss_phy_irq",
 				pdata ? pdata->ss_phy_irq_index : -1);
+	if (irq == -EPROBE_DEFER)
+		return irq;
 	if (irq > 0) {
 		irq_set_status_flags(irq, IRQ_NOAUTOEN);
 		ret = devm_request_threaded_irq(qcom->dev, irq, NULL,
