@@ -149,12 +149,25 @@ static struct icc_node *node_find(const int id)
 	return idr_find(&icc_idr, id);
 }
 
+/* Called with icc_lock held, together with provider registration. */
+static bool icc_node_is_ready(struct icc_node *node)
+{
+	return node && node->provider &&
+	       !list_empty(&node->provider->provider_list);
+}
+
 static struct icc_path *path_init(struct device *dev, struct icc_node *dst,
 				  ssize_t num_nodes)
 {
 	struct icc_node *node = dst;
 	struct icc_path *path;
 	int i;
+
+	/* Validate the entire chain before taking any provider references. */
+	for (i = num_nodes; i > 0; i--, node = node->reverse)
+		if (!icc_node_is_ready(node))
+			return ERR_PTR(-EPROBE_DEFER);
+	node = dst;
 
 	path = kzalloc(struct_size(path, reqs, num_nodes), GFP_KERNEL);
 	if (!path)
@@ -191,10 +204,13 @@ static struct icc_path *path_find(struct device *dev, struct icc_node *src,
 	INIT_LIST_HEAD(&visited_list);
 
 	list_add(&src->search_list, &traverse_list);
+	src->is_traversed = true;
 	src->reverse = NULL;
 
 	do {
 		list_for_each_entry_safe(node, n, &traverse_list, search_list) {
+			if (!icc_node_is_ready(node))
+				continue;
 			if (node == dst) {
 				found = true;
 				list_splice_init(&edge_list, &visited_list);
@@ -230,10 +246,13 @@ static struct icc_path *path_find(struct device *dev, struct icc_node *src,
 	} while (!list_empty(&traverse_list));
 
 out:
-
 	/* reset the traversed state */
-	list_for_each_entry_reverse(n, &visited_list, search_list)
+	list_splice_init(&edge_list, &visited_list);
+	list_splice_init(&traverse_list, &visited_list);
+	list_for_each_entry_safe(n, node, &visited_list, search_list) {
 		n->is_traversed = false;
+		list_del_init(&n->search_list);
+	}
 
 	if (found)
 		path = path_init(dev, dst, depth);
@@ -842,23 +861,35 @@ EXPORT_SYMBOL_GPL(icc_node_create);
  */
 void icc_node_destroy(int id)
 {
-	struct icc_node *node;
+	struct icc_node *node, *src;
+	int src_id, i;
 
 	mutex_lock(&icc_lock);
 
 	node = node_find(id);
-	if (node) {
-		idr_remove(&icc_idr, node->id);
-		WARN_ON(!hlist_empty(&node->req_list));
-	}
-
-	mutex_unlock(&icc_lock);
-
 	if (!node)
-		return;
+		goto unlock;
+	if (WARN_ON(!hlist_empty(&node->req_list)))
+		goto unlock;
 
 	kfree(node->links);
+	node->links = NULL;
+	node->num_links = 0;
+	/* Other providers may have linked to this node before it probed. */
+	idr_for_each_entry(&icc_idr, src, src_id) {
+		for (i = 0; i < src->num_links; i++) {
+			if (src->links[i] == node) {
+				node->provider = NULL;
+				node->data = NULL;
+				node->name = NULL;
+				goto unlock;
+			}
+		}
+	}
+	idr_remove(&icc_idr, node->id);
 	kfree(node);
+unlock:
+	mutex_unlock(&icc_lock);
 }
 EXPORT_SYMBOL_GPL(icc_node_destroy);
 
@@ -1009,6 +1040,7 @@ void icc_node_del(struct icc_node *node)
 	mutex_lock(&icc_lock);
 
 	list_del(&node->node_list);
+	node->provider = NULL;
 
 	mutex_unlock(&icc_lock);
 }
@@ -1037,12 +1069,17 @@ int icc_nodes_remove(struct icc_provider *provider)
 EXPORT_SYMBOL_GPL(icc_nodes_remove);
 
 /**
- * icc_provider_add() - add a new interconnect provider
- * @provider: the interconnect provider that will be added into topology
+ * icc_provider_register() - publish a prepared interconnect provider
+ * @provider: the interconnect provider that will be published
+ *
+ * Drivers using staged registration must initialize both provider_list and
+ * nodes before adding nodes. Until registration, path lookup ignores these
+ * nodes and OF lookup cannot translate them. Finish all probe steps that
+ * can fail and install the final callbacks before calling this function.
  *
  * Return: 0 on success, or an error code otherwise
  */
-int icc_provider_add(struct icc_provider *provider)
+int icc_provider_register(struct icc_provider *provider)
 {
 	if (WARN_ON(!provider->set))
 		return -EINVAL;
@@ -1051,7 +1088,6 @@ int icc_provider_add(struct icc_provider *provider)
 
 	mutex_lock(&icc_lock);
 
-	INIT_LIST_HEAD(&provider->nodes);
 	list_add_tail(&provider->provider_list, &icc_providers);
 
 	mutex_unlock(&icc_lock);
@@ -1059,6 +1095,19 @@ int icc_provider_add(struct icc_provider *provider)
 	dev_dbg(provider->dev, "interconnect provider added to topology\n");
 
 	return 0;
+}
+EXPORT_SYMBOL_GPL(icc_provider_register);
+
+/**
+ * icc_provider_add() - register an empty provider before adding nodes
+ * @provider: the interconnect provider that will be added into topology
+ *
+ * Return: 0 on success, or an error code otherwise
+ */
+int icc_provider_add(struct icc_provider *provider)
+{
+	INIT_LIST_HEAD(&provider->nodes);
+	return icc_provider_register(provider);
 }
 EXPORT_SYMBOL_GPL(icc_provider_add);
 
@@ -1084,7 +1133,7 @@ int icc_provider_del(struct icc_provider *provider)
 		return -EBUSY;
 	}
 
-	list_del(&provider->provider_list);
+	list_del_init(&provider->provider_list);
 	mutex_unlock(&icc_lock);
 
 	return 0;
