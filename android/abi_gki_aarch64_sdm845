@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Additional GKI symbols required by the SDM845 / OnePlus 6T (fajita) vendor
+# modules built from msm-kernel.  These are real exports in the common tree
+# that are not part of the stock Android KMI or the generic Qualcomm list;
+# they are added here explicitly so that TRIM_UNUSED_KSYMS still trims the GKI
+# image to an auditable symbol set instead of exporting everything.
+#
+# Keep sorted (build/abi/process_symbols expects a sorted list).
+[abi_symbol_list]
+__var_waitqueue
+arm64_dma_alloc_no_linear
+arm64_dma_free_no_linear
+dev_pm_opp_find_level_exact
+dev_pm_opp_get_of_node
+devm_pm_opp_attach_genpd
+icc_get_name
+icc_provider_register
+init_wait_var_entry
+saved_command_line
+sha1_zero_message_hash
+sha256_zero_message_hash
+sock_queue_err_skb
+v4l2_ctrl_new_std_compound
+v4l2_m2m_buf_remove_by_buf
+v4l2_m2m_buf_remove_by_idx
+wake_up_var
