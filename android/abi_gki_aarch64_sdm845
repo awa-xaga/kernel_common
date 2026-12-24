@@ -9,6 +9,7 @@
 # Keep sorted (build/abi/process_symbols expects a sorted list).
 [abi_symbol_list]
 __var_waitqueue
+arch_timer_mem_get_cval
 arm64_dma_alloc_no_linear
 arm64_dma_free_no_linear
 dev_pm_opp_find_level_exact
@@ -17,10 +18,12 @@ devm_pm_opp_attach_genpd
 icc_get_name
 icc_provider_register
 init_wait_var_entry
+psci_cpu_suspend_enter
 saved_command_line
 sha1_zero_message_hash
 sha256_zero_message_hash
 sock_queue_err_skb
+suspend_valid_only_mem
 v4l2_ctrl_new_std_compound
 v4l2_m2m_buf_remove_by_buf
 v4l2_m2m_buf_remove_by_idx
