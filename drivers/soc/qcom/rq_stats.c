@@ -9,9 +9,14 @@
 #include <linux/sysfs.h>
 #include <linux/rq_stats.h>
 #include <linux/tick.h>
+#include <trace/hooks/sched.h>
 
 #define MAX_LONG_SIZE 24
 #define DEFAULT_DEF_TIMER_JIFFIES 5
+
+struct rq_data rq_info;
+struct workqueue_struct *rq_wq;
+spinlock_t rq_lock;
 
 static void def_work_fn(struct work_struct *work)
 {
@@ -80,7 +85,7 @@ static int init_rq_attribs(void)
 	return err;
 }
 
-static void wakeup_user(void)
+static void wakeup_user(void *ignore, void *extra)
 {
 	unsigned long jiffy_gap;
 
@@ -97,7 +102,6 @@ static int __init msm_rq_stats_init(void)
 
 #ifndef CONFIG_SMP
 	/* Bail out if this is not an SMP Target */
-	rq_info.init = 0;
 	return -EPERM;
 #endif
 
@@ -108,9 +112,7 @@ static int __init msm_rq_stats_init(void)
 	rq_info.def_timer_jiffies = DEFAULT_DEF_TIMER_JIFFIES;
 	rq_info.def_timer_last_jiffy = 0;
 	ret = init_rq_attribs();
-	register_tick_sched_wakeup_callback(wakeup_user);
-
-	rq_info.init = 1;
+	register_trace_android_vh_jiffies_update(wakeup_user, NULL);
 
 	return ret;
 }
